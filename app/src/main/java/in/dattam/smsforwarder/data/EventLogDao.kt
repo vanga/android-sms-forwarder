@@ -17,7 +17,11 @@ interface EventLogDao {
      */
     @Query("""
         SELECT e.* FROM event_log e
-        INNER JOIN (SELECT ruleId, MAX(id) mid FROM event_log WHERE ruleId IS NOT NULL GROUP BY ruleId) m
+        INNER JOIN (
+            SELECT ruleId, MAX(id) mid FROM event_log
+            WHERE ruleId IS NOT NULL AND stage != 'SUPPRESSED'
+            GROUP BY ruleId
+        ) m
           ON e.id = m.mid
     """)
     fun observeLatestPerRule(): Flow<List<EventLog>>

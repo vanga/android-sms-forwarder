@@ -46,6 +46,7 @@ data class ForwardingRule(
     val enabled: Boolean = true,
     val retries: Int = 10,
     val ignoreSsl: Boolean = false,
+    val suppressNotification: Boolean = false,
 )
 
 @Deprecated("No longer read by the matcher; every pattern is treated as anchored regex.")

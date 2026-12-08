@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -36,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,13 +47,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import `in`.dattam.smsforwarder.data.EventLog
 import `in`.dattam.smsforwarder.data.ForwardingRule
+import `in`.dattam.smsforwarder.notification.NotificationAccessHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,10 +68,25 @@ fun RulesScreen(
     onOpenSettings: () -> Unit,
     vm: RulesViewModel = viewModel(),
 ) {
+    val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val rules by vm.rules.collectAsStateWithLifecycle()
     val latestByRule by vm.latestByRule.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var toDelete by remember { mutableStateOf<ForwardingRule?>(null) }
+    var notificationAccessGranted by remember {
+        mutableStateOf(NotificationAccessHelper.isEnabled(ctx))
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationAccessGranted = NotificationAccessHelper.isEnabled(ctx)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(Unit) {
         vm.messages.collect { snackbar.showSnackbar(it) }
@@ -102,10 +124,37 @@ fun RulesScreen(
             return@Scaffold
         }
 
+        val needsNotificationAccess = !notificationAccessGranted &&
+            rules.any { it.enabled && it.suppressNotification }
+
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(pad).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (needsNotificationAccess) {
+                item(key = "notif-access-banner") {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                "Notification Access is off — SMS notification suppression won't run until enabled.",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            )
+                            TextButton(onClick = { NotificationAccessHelper.openSettings(ctx) }) {
+                                Text("Enable")
+                            }
+                        }
+                    }
+                }
+            }
             items(rules, key = { it.id }) { rule ->
                 RuleRow(
                     rule = rule,
@@ -158,6 +207,15 @@ private fun RuleRow(
                             fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.titleMedium,
                         )
+                        if (rule.suppressNotification) {
+                            Spacer(Modifier.size(6.dp))
+                            Icon(
+                                Icons.Default.NotificationsOff,
+                                contentDescription = "Suppresses SMS notifications",
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Spacer(Modifier.size(8.dp))
                         if (lastEvent != null) StatusChip(lastEvent)
                     }

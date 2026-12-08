@@ -22,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -29,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,10 +43,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import `in`.dattam.smsforwarder.data.AppDefaults
 import `in`.dattam.smsforwarder.data.SettingsRepo
+import `in`.dattam.smsforwarder.notification.NotificationAccessHelper
 import `in`.dattam.smsforwarder.service.ForwardingService
 import `in`.dattam.smsforwarder.sms.SimHelper
 import kotlinx.coroutines.flow.first
@@ -62,12 +68,26 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 @Composable
 fun SettingsScreen(onDone: () -> Unit, vm: SettingsViewModel = viewModel()) {
     val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var loaded by remember { mutableStateOf(false) }
     var headers by remember { mutableStateOf(SAMPLE_HEADERS_JSON) }
     var bodyTemplate by remember { mutableStateOf(SAMPLE_BODY_TEMPLATE) }
     var mobile by remember { mutableStateOf("") }
     var simHint by remember { mutableStateOf<String?>(null) }
     var enhancedReliability by remember { mutableStateOf(false) }
+    var notificationAccessGranted by remember {
+        mutableStateOf(NotificationAccessHelper.isEnabled(ctx))
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationAccessGranted = NotificationAccessHelper.isEnabled(ctx)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val headersError = remember(headers) { validateJsonObject(headers) }
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -183,6 +203,36 @@ fun SettingsScreen(onDone: () -> Unit, vm: SettingsViewModel = viewModel()) {
                     checked = enhancedReliability,
                     onCheckedChange = { enhancedReliability = it },
                 )
+            }
+
+            Text("Notification suppression", style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (notificationAccessGranted) {
+                    "Notification Access is granted. Rules with 'Suppress SMS notification' enabled " +
+                        "will dismiss the SMS app's notification and trigger Mark as read when available."
+                } else {
+                    "Notification Access is not granted. Enable it to allow rules with " +
+                        "'Suppress SMS notification' to dismiss and mark SMS notifications as read."
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (!notificationAccessGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                Text(
+                    "For sideloaded installs on Android 13+, if the toggle is greyed out, open " +
+                        "App info → ⋮ → Allow restricted settings first.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { NotificationAccessHelper.openSettings(ctx) }) {
+                    Text(if (notificationAccessGranted) "Notification Access (Granted)" else "Grant Notification Access")
+                }
+                if (!notificationAccessGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    TextButton(onClick = { NotificationAccessHelper.openAppInfo(ctx) }) {
+                        Text("App info")
+                    }
+                }
             }
 
             Button(

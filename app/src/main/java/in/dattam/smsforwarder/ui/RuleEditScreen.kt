@@ -1,5 +1,6 @@
 package `in`.dattam.smsforwarder.ui
 
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -24,10 +27,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,10 +40,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import `in`.dattam.smsforwarder.data.ForwardingRule
+import `in`.dattam.smsforwarder.notification.NotificationAccessHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,6 +58,8 @@ fun RuleEditScreen(
     onDone: () -> Unit,
     vm: RulesViewModel = viewModel(),
 ) {
+    val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var currentRuleId by remember(ruleId) { mutableStateOf(ruleId) }
     var currentCloneSourceId by remember(cloneFromRuleId) { mutableStateOf(cloneFromRuleId) }
     val rulesState by vm.rules.collectAsStateWithLifecycle()
@@ -66,8 +78,22 @@ fun RuleEditScreen(
     var bodyTemplate by remember { mutableStateOf(if (isNew) SAMPLE_BODY_TEMPLATE else "") }
     var retries by remember { mutableStateOf("10") }
     var sim by remember { mutableStateOf("0") }
+    var suppressNotification by remember { mutableStateOf(false) }
+    var notificationAccessGranted by remember {
+        mutableStateOf(NotificationAccessHelper.isEnabled(ctx))
+    }
     var hydrated by remember { mutableStateOf(false) }
     var dirty by remember { mutableStateOf(isNew) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationAccessGranted = NotificationAccessHelper.isEnabled(ctx)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(existing?.id, cloneSource?.id) {
         val e = cloneSource ?: existing
@@ -78,6 +104,7 @@ fun RuleEditScreen(
             headers = prettyJson(e.headersJson)
             bodyTemplate = e.bodyTemplate?.let(::prettyJson).orEmpty()
             retries = e.retries.toString(); sim = e.simSlot.toString()
+            suppressNotification = e.suppressNotification
             hydrated = true
             dirty = isClone
         } else if (!hydrated && currentCloneSourceId == null && isNew && e == null) {
@@ -117,6 +144,7 @@ fun RuleEditScreen(
             bodyTemplate = bodyTemplate.ifBlank { null },
             retries = clampedRetries,
             simSlot = clampedSim,
+            suppressNotification = suppressNotification,
         )
     }
 
@@ -234,6 +262,66 @@ fun RuleEditScreen(
                     label = { Text("SIM 0=any, 1, 2") },
                     modifier = Modifier.weight(1f),
                 )
+            }
+
+            SectionLabel("Notifications")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Suppress SMS notification")
+                    Text(
+                        "Dismisses the default SMS app's notification and triggers Mark as read " +
+                            "when supported. A brief sound or buzz may still occur before dismissal.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = suppressNotification,
+                    onCheckedChange = {
+                        suppressNotification = it
+                        dirty = true
+                    },
+                )
+            }
+
+            if (suppressNotification && !notificationAccessGranted) {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            "Notification Access is required to dismiss and mark SMS notifications as read.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            Text(
+                                "If the toggle is greyed out on a sideloaded install, open App info → ⋮ → Allow restricted settings first.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { NotificationAccessHelper.openSettings(ctx) },
+                            ) { Text("Grant Notification Access") }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                TextButton(
+                                    onClick = { NotificationAccessHelper.openAppInfo(ctx) },
+                                ) { Text("App info") }
+                            }
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.size(8.dp))

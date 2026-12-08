@@ -7,7 +7,7 @@ import androidx.room.PrimaryKey
 data class EventLog(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val ts: Long = System.currentTimeMillis(),
-    val stage: String,            // RECEIVED | MATCHED | SKIPPED | ENQUEUED | POSTED | FAILED
+    val stage: String,            // RECEIVED | MATCHED | SKIPPED | ENQUEUED | POSTED | RETRYING | FAILED | SUPPRESSED
     val sender: String,
     val bodyPreview: String,      // first ~120 chars, for privacy + size
     val ruleId: Long? = null,

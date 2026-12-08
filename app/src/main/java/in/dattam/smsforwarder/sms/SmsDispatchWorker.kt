@@ -20,6 +20,7 @@ import `in`.dattam.smsforwarder.data.ForwardingRule
 import `in`.dattam.smsforwarder.data.WebhookDelivery
 import `in`.dattam.smsforwarder.matcher.SenderMatcher
 import `in`.dattam.smsforwarder.service.ForwardingNotifications
+import `in`.dattam.smsforwarder.notification.NotificationSuppressionTracker
 import `in`.dattam.smsforwarder.webhook.WebhookSendResult
 import `in`.dattam.smsforwarder.webhook.WebhookSender
 import `in`.dattam.smsforwarder.webhook.WebhookWorker
@@ -76,6 +77,10 @@ class SmsDispatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                     )
                 )
                 return Result.success()
+            }
+
+            matchingRules.firstOrNull { it.suppressNotification }?.let { rule ->
+                NotificationSuppressionTracker.record(sender, body, recvTs, rule)
             }
 
             var waitingForLease = false

@@ -3,4 +3,5 @@
     <string name="app_name">SMS Forwarder</string>
     <string name="channel_id">sms_forwarder_fg</string>
     <string name="channel_name">SMS Forwarding</string>
+    <string name="notification_listener_label">SMS Forwarder notification suppression</string>
 </resources>
