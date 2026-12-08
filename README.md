@@ -11,7 +11,9 @@ Kotlin + Jetpack Compose + Room + WorkManager. Min SDK 26, target 36.
 - **Optional body regex** to gate forwarding further (e.g. match only OTP messages).
 - **Manifest SMS receiver + expedited WorkManager dispatch** wake the app only when a message arrives, avoiding an always-on foreground service.
 - **Optional enhanced reliability mode** enables a foreground service and requests unrestricted battery use only when the user chooses it.
-- **Dual-SIM aware.** Per-rule SIM filter; slot detection uses the empirically collected bundle-key list from bogkonstantin/android_income_sms_gateway_webhook.
+- **Dual-SIM aware.** Per-rule SIM filter; slot detection uses the empirically collected bundle-key list from bogkonstantin/android_income_sms_gateway_webhook. Defaults hold a number per SIM, and `%mobile%` resolves to the receiving SIM's number. When the slot cannot be detected, SIM-specific rules do not fire and `%mobile%` is not guessed between two numbers.
+- **Optional notification suppression.** With notification access granted, a rule can dismiss the SMS app's notification for messages it forwards and mark them read where the SMS app allows.
+- **Optional delete after forwarding.** When set as the default SMS app, the app stores incoming SMS itself and a rule can delete a message once every matching rule has posted it. Failed deliveries keep the message. In this mode the app does not show new-message notifications, send SMS or receive MMS, so use it only on dedicated forwarding phones.
 - **Exponential retry via WorkManager** with configurable max retries per rule.
 - **Self-signed cert bypass** toggle for internal endpoints.
 - **Rule cloning and save-and-test flows** for faster setup and iteration.

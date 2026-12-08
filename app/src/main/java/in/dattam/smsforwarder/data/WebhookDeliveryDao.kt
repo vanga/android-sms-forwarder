@@ -13,6 +13,9 @@ interface WebhookDeliveryDao {
     @Query("SELECT * FROM webhook_deliveries WHERE smsKey = :smsKey AND ruleId = :ruleId LIMIT 1")
     suspend fun bySmsAndRule(smsKey: String, ruleId: Long): WebhookDelivery?
 
+    @Query("SELECT * FROM webhook_deliveries WHERE smsKey = :smsKey")
+    suspend fun bySmsKey(smsKey: String): List<WebhookDelivery>
+
     @Query("SELECT * FROM webhook_deliveries WHERE id = :id LIMIT 1")
     suspend fun byId(id: String): WebhookDelivery?
 

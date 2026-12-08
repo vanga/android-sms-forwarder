@@ -24,7 +24,11 @@ import androidx.room.PrimaryKey
  * %from%, %text%, %sentStamp%, %receivedStamp%, %sim%. Body is always POSTed
  * as application/json.
  *
- * [simSlot] 0 = any SIM, 1 / 2 = specific SIM.
+ * [simSlot] 0 = any SIM, 1 / 2 = specific SIM. A SIM-specific rule never matches an SMS
+ * whose receiving slot could not be detected.
+ *
+ * [deleteAfterForward] removes the SMS from the phone's message store once every rule that
+ * matched it has posted successfully. Only works while this app is the default SMS app.
  *
  * [patternMode] and [bodyContentType] are legacy schema columns retained for
  * back-compat; they are no longer read by the runtime.
@@ -47,6 +51,7 @@ data class ForwardingRule(
     val retries: Int = 10,
     val ignoreSsl: Boolean = false,
     val suppressNotification: Boolean = false,
+    val deleteAfterForward: Boolean = false,
 )
 
 @Deprecated("No longer read by the matcher; every pattern is treated as anchored regex.")

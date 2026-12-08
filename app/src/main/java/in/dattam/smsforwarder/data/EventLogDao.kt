@@ -19,7 +19,7 @@ interface EventLogDao {
         SELECT e.* FROM event_log e
         INNER JOIN (
             SELECT ruleId, MAX(id) mid FROM event_log
-            WHERE ruleId IS NOT NULL AND stage != 'SUPPRESSED'
+            WHERE ruleId IS NOT NULL AND stage NOT IN ('SUPPRESSED', 'DELETED')
             GROUP BY ruleId
         ) m
           ON e.id = m.mid

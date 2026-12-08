@@ -7,6 +7,7 @@ import androidx.work.WorkerParameters
 import `in`.dattam.smsforwarder.data.AppDatabase
 import `in`.dattam.smsforwarder.data.EventLog
 import `in`.dattam.smsforwarder.data.WebhookDelivery
+import `in`.dattam.smsforwarder.sms.ForwardedSmsCleaner
 
 /** Retries one failed delivery. Successful SMS deliveries never schedule this worker. */
 class WebhookWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
@@ -88,6 +89,7 @@ class WebhookWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
                         attempt = delivery.attemptCount,
                     )
                 )
+                ForwardedSmsCleaner.cleanUpIfDone(applicationContext, db, delivery.smsKey, delivery.sender, preview)
                 Result.success()
             }
             is WebhookSendResult.PermanentFailure -> {

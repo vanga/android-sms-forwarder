@@ -18,7 +18,7 @@ class EnumConverters {
 
 @Database(
     entities = [ForwardingRule::class, EventLog::class, WebhookDelivery::class],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(EnumConverters::class)
@@ -97,6 +97,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE forwarding_rules ADD COLUMN deleteAfterForward INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL("ALTER TABLE webhook_deliveries ADD COLUMN providerUri TEXT")
+            }
+        }
+
         @Volatile private var instance: AppDatabase? = null
         fun get(ctx: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
@@ -104,7 +113,7 @@ abstract class AppDatabase : RoomDatabase() {
                 AppDatabase::class.java,
                 "smsforwarder.db"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
                 .also { instance = it }
         }

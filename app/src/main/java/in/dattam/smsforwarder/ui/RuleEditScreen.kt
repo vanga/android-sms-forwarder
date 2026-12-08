@@ -79,6 +79,7 @@ fun RuleEditScreen(
     var retries by remember { mutableStateOf("10") }
     var sim by remember { mutableStateOf("0") }
     var suppressNotification by remember { mutableStateOf(false) }
+    var deleteAfterForward by remember { mutableStateOf(false) }
     var notificationAccessGranted by remember {
         mutableStateOf(NotificationAccessHelper.isEnabled(ctx))
     }
@@ -105,6 +106,7 @@ fun RuleEditScreen(
             bodyTemplate = e.bodyTemplate?.let(::prettyJson).orEmpty()
             retries = e.retries.toString(); sim = e.simSlot.toString()
             suppressNotification = e.suppressNotification
+            deleteAfterForward = e.deleteAfterForward
             hydrated = true
             dirty = isClone
         } else if (!hydrated && currentCloneSourceId == null && isNew && e == null) {
@@ -145,6 +147,7 @@ fun RuleEditScreen(
             retries = clampedRetries,
             simSlot = clampedSim,
             suppressNotification = suppressNotification,
+            deleteAfterForward = deleteAfterForward,
         )
     }
 
@@ -283,6 +286,30 @@ fun RuleEditScreen(
                     checked = suppressNotification,
                     onCheckedChange = {
                         suppressNotification = it
+                        dirty = true
+                    },
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Delete SMS after forwarding")
+                    Text(
+                        "Removes the message from the phone once every matching rule has posted it. " +
+                            "Kept if any delivery fails. Works only while SMS Forwarder is the default " +
+                            "SMS app (Defaults screen).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = deleteAfterForward,
+                    onCheckedChange = {
+                        deleteAfterForward = it
                         dirty = true
                     },
                 )

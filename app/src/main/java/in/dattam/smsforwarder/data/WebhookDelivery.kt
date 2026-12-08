@@ -25,6 +25,8 @@ data class WebhookDelivery(
     val detail: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = createdAt,
+    /** content://sms row this app stored as default SMS app, or null when it did not store one. */
+    val providerUri: String? = null,
 ) {
     companion object {
         const val STATE_PENDING = "PENDING"

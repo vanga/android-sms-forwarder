@@ -40,8 +40,15 @@ class WebhookSender(private val context: Context) {
         val simLabel = if (sim > 0) "sim$sim" else "undetected"
         val effectiveTemplate = rule.bodyTemplate?.takeIf { it.isNotBlank() }
             ?: defaults.bodyTemplate.takeIf { it.isNotBlank() }
+        val mobile = defaults.mobileFor(sim)
+        if (mobile == null && effectiveTemplate?.contains("%mobile%") == true) {
+            return WebhookSendResult.PermanentFailure(
+                "SIM slot undetected: cannot choose between the SIM 1 and SIM 2 numbers for %mobile%",
+                null,
+            )
+        }
         val payload = effectiveTemplate
-            ?.let { substitute(it, sender, body, sentTs, recvTs, simLabel, defaults.mobileNumber) }
+            ?.let { substitute(it, sender, body, sentTs, recvTs, simLabel, mobile.orEmpty()) }
             ?: buildJsonObject {
                 put("from", sender)
                 put("text", body)

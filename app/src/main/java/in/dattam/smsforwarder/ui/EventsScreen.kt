@@ -131,7 +131,7 @@ private fun EventRow(e: EventLog, fmt: SimpleDateFormat) {
                 Text(e.bodyPreview, style = MaterialTheme.typography.bodySmall)
             }
             e.detail?.let {
-                val detailColor = if (e.stage == "SUPPRESSED" || e.stage == "SKIPPED") {
+                val detailColor = if (e.stage in setOf("SUPPRESSED", "SKIPPED", "DELETED")) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {
                     Color(0xFFB00020)
@@ -149,6 +149,6 @@ private fun colorForStage(stage: String): Color = when (stage) {
     "SKIPPED" -> Color(0xFF757575)    // grey
     "MATCHED", "ENQUEUED" -> Color(0xFF1565C0)  // blue
     "RECEIVED" -> Color(0xFF5E35B1)   // purple
-    "SUPPRESSED" -> Color(0xFF00695C) // teal
+    "SUPPRESSED", "DELETED" -> Color(0xFF00695C) // teal
     else -> Color.Unspecified
 }

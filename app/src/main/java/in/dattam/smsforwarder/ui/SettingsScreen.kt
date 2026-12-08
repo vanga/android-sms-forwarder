@@ -51,6 +51,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import `in`.dattam.smsforwarder.data.AppDefaults
 import `in`.dattam.smsforwarder.data.SettingsRepo
 import `in`.dattam.smsforwarder.notification.NotificationAccessHelper
+import `in`.dattam.smsforwarder.sms.DefaultSmsApp
 import `in`.dattam.smsforwarder.service.ForwardingService
 import `in`.dattam.smsforwarder.sms.SimHelper
 import kotlinx.coroutines.flow.first
@@ -73,6 +74,8 @@ fun SettingsScreen(onDone: () -> Unit, vm: SettingsViewModel = viewModel()) {
     var headers by remember { mutableStateOf(SAMPLE_HEADERS_JSON) }
     var bodyTemplate by remember { mutableStateOf(SAMPLE_BODY_TEMPLATE) }
     var mobile by remember { mutableStateOf("") }
+    var mobileSim2 by remember { mutableStateOf("") }
+    var isDefaultSms by remember { mutableStateOf(DefaultSmsApp.isDefault(ctx)) }
     var simHint by remember { mutableStateOf<String?>(null) }
     var enhancedReliability by remember { mutableStateOf(false) }
     var notificationAccessGranted by remember {
@@ -83,6 +86,7 @@ fun SettingsScreen(onDone: () -> Unit, vm: SettingsViewModel = viewModel()) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 notificationAccessGranted = NotificationAccessHelper.isEnabled(ctx)
+                isDefaultSms = DefaultSmsApp.isDefault(ctx)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -102,6 +106,7 @@ fun SettingsScreen(onDone: () -> Unit, vm: SettingsViewModel = viewModel()) {
         headers = prettyJson(d.headersJson)
         bodyTemplate = d.bodyTemplate.let { if (it.isBlank()) SAMPLE_BODY_TEMPLATE else prettyJson(it) }
         mobile = d.mobileNumber
+        mobileSim2 = d.mobileNumberSim2
         enhancedReliability = d.enhancedReliability
         // Auto-populate mobile from SIM if user hasn't set one yet. Indian
         // carriers often leave this empty on the SIM — user just types it.
@@ -134,7 +139,7 @@ fun SettingsScreen(onDone: () -> Unit, vm: SettingsViewModel = viewModel()) {
             OutlinedTextField(
                 mobile,
                 { mobile = it.filter(Char::isDigit).take(10) },
-                label = { Text("This phone's mobile number *") },
+                label = { Text("SIM 1 mobile number *") },
                 placeholder = { Text("10 digits, no country code") },
                 supportingText = {
                     val isValid = mobile.length == 10
@@ -144,10 +149,30 @@ fun SettingsScreen(onDone: () -> Unit, vm: SettingsViewModel = viewModel()) {
                             color = MaterialTheme.colorScheme.error,
                         )
                         simHint != null -> Text(simHint!!)
-                        else -> Text("Used by the %mobile% placeholder in body templates.")
+                        else -> Text("%mobile% uses this number for SMS received on SIM 1, or on any SIM when SIM 2 is blank.")
                     }
                 },
                 isError = mobile.isNotEmpty() && mobile.length != 10,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedTextField(
+                mobileSim2,
+                { mobileSim2 = it.filter(Char::isDigit).take(10) },
+                label = { Text("SIM 2 mobile number (dual-SIM only)") },
+                placeholder = { Text("Leave blank on a single-SIM phone") },
+                supportingText = {
+                    if (mobileSim2.isNotEmpty() && mobileSim2.length != 10) {
+                        Text("Enter 10 digits, or leave blank.", color = MaterialTheme.colorScheme.error)
+                    } else {
+                        Text(
+                            "%mobile% uses this number for SMS received on SIM 2. When set, an SMS " +
+                                "whose SIM cannot be detected is not sent with a guessed number.",
+                        )
+                    }
+                },
+                isError = mobileSim2.isNotEmpty() && mobileSim2.length != 10,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -235,6 +260,34 @@ fun SettingsScreen(onDone: () -> Unit, vm: SettingsViewModel = viewModel()) {
                 }
             }
 
+            Text("Default SMS app", style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (isDefaultSms) {
+                    "SMS Forwarder is the default SMS app. It stores incoming SMS itself, so rules " +
+                        "with 'Delete SMS after forwarding' can remove forwarded messages. It does " +
+                        "not show new-message notifications, send SMS or handle MMS."
+                } else {
+                    "Optional, for dedicated forwarding phones. Rules can delete forwarded SMS only " +
+                        "while SMS Forwarder is the default SMS app. The phone's messaging app then " +
+                        "stops notifying about new SMS and cannot send, and MMS is not received."
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedButton(
+                onClick = {
+                    if (isDefaultSms) {
+                        runCatching {
+                            ctx.startActivity(
+                                Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    } else {
+                        runCatching { ctx.startActivity(DefaultSmsApp.requestIntent(ctx)) }
+                    }
+                },
+            ) { Text(if (isDefaultSms) "Change default SMS app" else "Make default SMS app") }
+
             Button(
                 onClick = {
                     vm.save(
@@ -242,6 +295,7 @@ fun SettingsScreen(onDone: () -> Unit, vm: SettingsViewModel = viewModel()) {
                             headersJson = headers.ifBlank { "{}" },
                             bodyTemplate = bodyTemplate,
                             mobileNumber = mobile,
+                            mobileNumberSim2 = mobileSim2,
                             enhancedReliability = enhancedReliability,
                         ),
                     ) {
@@ -259,7 +313,9 @@ fun SettingsScreen(onDone: () -> Unit, vm: SettingsViewModel = viewModel()) {
                         }
                     }
                 },
-                enabled = mobile.length == 10 && headersError == null,
+                enabled = mobile.length == 10 &&
+                    (mobileSim2.isEmpty() || mobileSim2.length == 10) &&
+                    headersError == null,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Save") }
         }

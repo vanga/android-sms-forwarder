@@ -53,6 +53,7 @@ class SmsDispatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         val sentTs = inputData.getLong(KEY_SENT_TS, 0)
         val recvTs = inputData.getLong(KEY_RECV_TS, 0)
         val slot = inputData.getInt(KEY_SLOT, 0)
+        val providerUri = inputData.getString(KEY_PROVIDER_URI)
         val preview = body.take(120)
         val smsKey = smsKey(sender, body, slot, sentTs)
         val db = AppDatabase.get(applicationContext)
@@ -61,9 +62,24 @@ class SmsDispatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         return try {
             events.log(EventLog(stage = "RECEIVED", sender = sender, bodyPreview = preview))
             val rules = db.ruleDao().allEnabled()
-            val matchingRules = rules.filter { rule ->
-                (slot == 0 || rule.simSlot == 0 || rule.simSlot == slot) &&
-                    SenderMatcher.matches(rule, sender, body)
+            val senderMatches = rules.filter { SenderMatcher.matches(it, sender, body) }
+            // A SIM-specific rule must not fire when the slot is unknown: on a dual-SIM phone
+            // both SIMs' rules would fire and one would label the OTP with the wrong number.
+            val matchingRules = senderMatches.filter { it.simSlot == 0 || it.simSlot == slot }
+            if (slot == 0) {
+                val unresolved = senderMatches.filter { it.simSlot != 0 }
+                if (unresolved.isNotEmpty()) {
+                    events.log(
+                        EventLog(
+                            stage = "SKIPPED",
+                            sender = sender,
+                            bodyPreview = preview,
+                            detail = "SIM slot undetected; not applied: " +
+                                unresolved.joinToString { "'${it.name}'" },
+                        )
+                    )
+                    if (matchingRules.isEmpty()) return Result.success()
+                }
             }
 
             if (matchingRules.isEmpty()) {
@@ -85,7 +101,9 @@ class SmsDispatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
 
             var waitingForLease = false
             for (rule in matchingRules) {
-                val delivery = findOrCreateDelivery(db, smsKey, rule, sender, body, slot, sentTs, recvTs)
+                val delivery = findOrCreateDelivery(
+                    db, smsKey, rule, sender, body, slot, sentTs, recvTs, providerUri,
+                )
                 if (delivery.state in TERMINAL_STATES) continue
                 // A retry worker owns RETRYING deliveries. A duplicate SMS broadcast must not
                 // bypass its backoff by sending the same delivery from this worker.
@@ -111,6 +129,8 @@ class SmsDispatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 deliver(db, events, claimed, rule)
             }
 
+            // After the loop, so every matching rule's delivery exists before deciding.
+            ForwardedSmsCleaner.cleanUpIfDone(applicationContext, db, smsKey, sender, preview)
             if (waitingForLease) Result.retry() else Result.success()
         } catch (error: Throwable) {
             Log.e(TAG, "dispatch failed", error)
@@ -130,6 +150,7 @@ class SmsDispatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         slot: Int,
         sentTs: Long,
         recvTs: Long,
+        providerUri: String?,
     ): WebhookDelivery {
         val candidate = WebhookDelivery(
             id = UUID.randomUUID().toString(),
@@ -142,6 +163,7 @@ class SmsDispatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
             sentTs = sentTs,
             recvTs = recvTs,
             maxAttempts = rule.retries.coerceAtLeast(1),
+            providerUri = providerUri,
         )
         db.webhookDeliveryDao().insert(candidate)
         return db.webhookDeliveryDao().bySmsAndRule(smsKey, rule.id) ?: candidate
@@ -283,6 +305,7 @@ class SmsDispatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         const val KEY_SLOT = "slot"
         const val KEY_SENT_TS = "sentTs"
         const val KEY_RECV_TS = "recvTs"
+        const val KEY_PROVIDER_URI = "providerUri"
         const val TAG_DISPATCH = "sms-dispatch"
     }
 }

@@ -19,8 +19,8 @@ val SAMPLE_HEADERS_JSON: String = """
 
 /**
  * Body shape expected by the OTP-receiver API that this app is paired with.
- * `mobile` is the receiving SIM's 10-digit number — hardcode it per rule so
- * the server can route the OTP to the right scraper-phone pool entry.
+ * `mobile` is the receiving SIM's 10-digit number, taken from Defaults (SIM 1 or
+ * SIM 2), so the server can route the OTP to the right scraper-phone pool entry.
  */
 val SAMPLE_BODY_TEMPLATE: String = """
 {
@@ -39,7 +39,7 @@ private val PLACEHOLDERS = listOf(
     "%sentStamp%" to "epoch ms, from network",
     "%receivedStamp%" to "epoch ms, when phone got it",
     "%sim%" to "sim1 / sim2 / undetected",
-    "%mobile%" to "this phone's number (from Defaults)",
+    "%mobile%" to "receiving SIM's number (from Defaults)",
 )
 
 /** Chips that append a placeholder to the target field on tap, plus a doc list. */

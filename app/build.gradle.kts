@@ -13,8 +13,8 @@ android {
         applicationId = "in.dattam.smsforwarder"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.3.1"
+        versionCode = 6
+        versionName = "0.3.2"
     }
 
     // Pull release-signing creds from ~/.gradle/gradle.properties (never committed).
