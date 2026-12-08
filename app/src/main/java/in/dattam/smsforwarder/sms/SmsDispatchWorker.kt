@@ -5,7 +5,9 @@ import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.core.app.NotificationCompat
 import androidx.work.Data
+import androidx.work.ForegroundInfo
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
@@ -17,6 +19,7 @@ import `in`.dattam.smsforwarder.data.EventLogDao
 import `in`.dattam.smsforwarder.data.ForwardingRule
 import `in`.dattam.smsforwarder.data.WebhookDelivery
 import `in`.dattam.smsforwarder.matcher.SenderMatcher
+import `in`.dattam.smsforwarder.service.ForwardingNotifications
 import `in`.dattam.smsforwarder.webhook.WebhookSendResult
 import `in`.dattam.smsforwarder.webhook.WebhookSender
 import `in`.dattam.smsforwarder.webhook.WebhookWorker
@@ -26,6 +29,23 @@ import java.util.concurrent.TimeUnit
 
 /** Matches and delivers one SMS in a single successful-path WorkManager job. */
 class SmsDispatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    /**
+     * Required because the receiver enqueues this as expedited work. Before Android 12,
+     * WorkManager runs expedited work as a foreground service and asks for this
+     * notification first; CoroutineWorker's default throws, which failed every dispatch.
+     * Android 12+ uses expedited jobs and does not call it.
+     */
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        val channelId = ForwardingNotifications.ensureChannel(applicationContext)
+        val notification = NotificationCompat.Builder(applicationContext, channelId)
+            .setContentTitle("Forwarding SMS")
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(true)
+            .build()
+        return ForegroundInfo(DISPATCH_NOTIFICATION_ID, notification)
+    }
+
     override suspend fun doWork(): Result {
         val sender = inputData.getString(KEY_SENDER) ?: return Result.failure()
         val body = inputData.getString(KEY_BODY).orEmpty()
@@ -247,6 +267,7 @@ class SmsDispatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
     companion object {
         private const val TAG = "SmsDispatchWorker"
         private const val LEASE_MS = 2 * 60 * 1000L
+        private const val DISPATCH_NOTIFICATION_ID = 2
         private val TERMINAL_STATES = setOf(
             WebhookDelivery.STATE_POSTED,
             WebhookDelivery.STATE_FAILED,
